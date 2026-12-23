@@ -17,12 +17,15 @@ module credits them to each test as that collector would, and returns them in
 import os
 import sys
 from collections import defaultdict
+from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
 
 import pytest
 
 from mutmut import configuration
+from mutmut.fork_stats import collect_fork_hits
+from mutmut.fork_stats import merge_fork_hits
 from mutmut.state import state
 from mutmut.utils.file_utils import change_cwd
 from mutmut.utils.file_utils import mutated_source_paths
@@ -34,7 +37,14 @@ TESTS_BY_FUNCTION = "mutmut_tests_by_mangled_function_name"
 FUNCTION_DEPENDENCIES = "mutmut_function_dependencies"
 
 
-class WorkerStatsCollector:
+class ForkStatsCollector:
+    @pytest.hookimpl(hookwrapper=True)
+    def pytest_runtest_protocol(self) -> Iterator[None]:
+        with collect_fork_hits():
+            yield
+
+
+class WorkerStatsCollector(ForkStatsCollector):
     def __init__(self, workerinput: dict[str, Any], workeroutput: dict[str, Any]) -> None:
         self._prefix: str = workerinput[PREFIX]
         self._workeroutput = workeroutput
@@ -47,6 +57,7 @@ class WorkerStatsCollector:
 
     def pytest_runtest_teardown(self, item: Any, nextitem: Any) -> None:
         del nextitem
+        merge_fork_hits(item.nodeid, {})
         for function in state()._stats:
             self._tests_by_function[function].add(strip_prefix(item.nodeid, prefix=self._prefix))
         state()._stats.clear()

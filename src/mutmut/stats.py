@@ -7,6 +7,7 @@ from dataclasses import dataclass
 from json import JSONDecodeError
 from pathlib import Path
 
+from mutmut import fork_stats
 from mutmut.configuration import config
 from mutmut.configuration import get_mutants_dir
 from mutmut.mutation.data import SourceFileMutationData
@@ -199,5 +200,7 @@ def record_trampoline_hit(name: str, caller: str | None = None) -> None:
             return
 
     state()._stats.add(name)
+    if fork_stats.child is not None:
+        fork_stats.child.record(name, caller if cfg.track_dependencies else None)
     if caller is not None and cfg.track_dependencies:
         state().function_dependencies[name].add(caller)
